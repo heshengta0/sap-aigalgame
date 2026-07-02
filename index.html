@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>AI Galgame</title>
+<link rel="stylesheet" href="../../fontawesome/css/all.min.css">
+<style>
+/* ... CSS样式保持不变 ... */
+:root{
+  --text: #e8e8e8;
+  --accent: #ff6b35;
+  --border: rgba(255,255,255,.15);
+  --radius: 12px;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: var(--font); }
+html,body{ height: 100%; overflow: hidden; }
+body{
+  background: #000 url("background/sea.png") center/cover no-repeat;
+  color: var(--text); font-size: 16px; line-height: 1.6;
+}
+/* 立绘层 */
+#characterLayer{
+  position: absolute; inset: 0; z-index: 1;
+  display: flex; align-items: flex-end; justify-content: center;
+  pointer-events: none;
+}
+#characterLayer img{
+  width: 90vw; max-width: 900px; height: 90%; max-height: 100vh;
+  object-fit: contain; object-position: bottom center;
+  transition: opacity .25s ease;
+}
+/* 好感度 */
+#loveMeter{
+  position: absolute; top: 20px; left: 20px; z-index: 10;
+  display: flex; gap: 8px; background: rgba(0,0,0,.35);
+  padding: 8px 12px; border-radius: var(--radius); backdrop-filter: blur(6px);
+}
+.heart{ font-size: 24px; color: var(--accent); }
+.heart.empty{ color: var(--border); }
+/* 对话框 */
+#talkBox{
+  position: absolute; bottom: 120px; left: 50%; transform: translateX(-50%);
+  width: 90vw; max-width: 800px; background: rgba(0,0,0,.45);
+  border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 20px 24px; z-index: 10; backdrop-filter: blur(8px);
+  min-height: 100px;
+}
+#talkBox .name{ color: var(--accent); font-weight: bold; margin-bottom: 8px; }
+#talkBox .text{ font-size: 18px; line-height: 1.7; white-space: pre-wrap; }
+/* 输入框 */
+#inputBox{
+  position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%);
+  width: 90vw; max-width: 800px; display: flex; gap: 10px; z-index: 10;
+}
+#inputBox input{
+  flex: 1; background: rgba(0,0,0,.45); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 12px 16px; color: var(--text);
+  font-size: 16px; backdrop-filter: blur(8px);
+}
+#inputBox input:focus{ outline: none; border-color: var(--accent); }
+#inputBox button{
+  background: var(--accent); border: none; border-radius: var(--radius);
+  padding: 0 20px; color: #fff; font-size: 16px; cursor: pointer;
+  transition: background .3s;
+}
+#inputBox button:hover{ background: #ff8559; }
+/* 右上角按钮 */
+#settingsButtons{
+  position: absolute; top: 20px; right: 20px; z-index: 10;
+  display: flex; gap: 10px;
+}
+#settingsButtons button{
+  background: rgba(0,0,0,.35); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 10px 15px; color: var(--text);
+  font-size: 16px; cursor: pointer; backdrop-filter: blur(6px);
+  transition: background .3s;
+}
+#settingsButtons button:hover{ background: rgba(0,0,0,.5); }
+/* 模态框 */
+.modal{
+  display: none; position: fixed; inset: 0; z-index: 100;
+  background: rgba(0,0,0,.7); backdrop-filter: blur(10px);
+}
+.modal.active{ display: flex; align-items: center; justify-content: center; }
+.modal-content{
+  background: rgba(20,20,20,.9); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 30px; max-width: 90vw; max-height: 80vh;
+  overflow-y: auto; position: relative;
+  width: 60%;
+}
+.modal-header{
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 20px;
+}
+.modal-header h2{ color: var(--accent); }
+.close-btn{
+  background: none; border: none; color: var(--text); font-size: 24px;
+  cursor: pointer; padding: 5px;
+}
+.close-btn:hover{ color: var(--accent); }
+.grid{
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 15px;
+}
+.grid-item{
+  background: rgba(255,255,255,.05); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 10px; cursor: pointer;
+  text-align: center; transition: all .3s;
+}
+.grid-item:hover{ background: rgba(255,255,255,.1); border-color: var(--accent); }
+.grid-item img{
+  width: 100%; height: 100px; object-fit: cover; border-radius: 8px;
+  margin-bottom: 8px;
+}
+.grid-item p{ font-size: 14px; color: var(--text); }
+/* =====  选项模式  ===== */
+.hidden{ display:none !important; }
+#choiceBox{
+  position:absolute;
+  bottom:30px;
+  left:50%;
+  transform:translateX(-50%);
+  width:90vw; max-width:800px;
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
+  z-index:10;
+}
+.choice{
+  background:rgba(0,0,0,.45);
+  border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:14px 12px;
+  color:var(--text);
+  font-size:16px;
+  cursor:pointer;
+  backdrop-filter:blur(8px);
+  transition:border-color .3s;
+  text-align:center;
+}
+.choice:hover{ border-color:var(--accent); }
+:root{
+  --input-height: 60px;   /* 初始占位，JS会盖掉 */
+}
+#talkBox{
+  bottom: calc(30px + var(--input-height) + 20px); /* 30=底部留白,20=间距 */
+  max-height: calc(100vh - var(--input-height) - 120px); /* 120=上下额外留白 */
+  overflow-y: auto;
+  transition: bottom .3s ease, max-height .3s ease;
+}
+#choiceBox{
+  gap: 10px;
+}
+</style>
+</head>
+<body>
+
+<!-- 立绘 -->
+<div id="characterLayer">
+  <img id="charImg" src="person/alice/normal.png" alt=""/>
+</div>
+
+<!-- 好感度 -->
+<div id="loveMeter">
+  <i class="fa-solid fa-heart heart" data-index="1"></i>
+  <i class="fa-solid fa-heart heart" data-index="2"></i>
+  <i class="fa-solid fa-heart heart" data-index="3"></i>
+  <i class="fa-solid fa-heart heart" data-index="4"></i>
+  <i class="fa-solid fa-heart heart" data-index="5"></i>
+  <!-- 注意：如果按照新规则0~5好感，界面上的心可能需要调整，这里先保留10颗心结构 -->
+  <i class="fa-solid fa-heart heart empty" data-index="6"></i>
+  <i class="fa-solid fa-heart heart empty" data-index="7"></i>
+  <i class="fa-solid fa-heart heart empty" data-index="8"></i>
+  <i class="fa-solid fa-heart heart empty" data-index="9"></i>
+  <i class="fa-solid fa-heart heart empty" data-index="10"></i>
+</div>
+
+<!-- 右上角按钮 -->
+<div id="settingsButtons">
+  <button id="modeBtn"><i class="fas fa-exchange-alt"></i> 自动</button>
+  <button id="bgBtn"><i class="fas fa-image"></i> 背景</button>
+  <button id="charBtn"><i class="fas fa-user"></i> 人物</button>
+</div>
+
+<!-- 对话框 -->
+<div id="talkBox">
+  <div class="name" id="charName">Alice</div>
+  <div class="text" id="talkText"></div>
+</div>
+
+<!-- 输入 -->
+<div id="inputBox">
+  <input id="userInput" type="text" placeholder="输入想说的话，回车发送" autocomplete="off"/>
+  <button id="sendBtn"><i class="fa-solid fa-paper-plane"></i></button>
+</div>
+
+<div id="choiceBox" class="hidden">
+  <button class="choice" data-index="0"></button>
+  <button class="choice" data-index="1"></button>
+  <button class="choice" data-index="2"></button>
+  <button class="choice" data-index="3"></button>
+</div>
+
+<!-- 背景选择模态框 -->
+<div id="bgModal" class="modal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h2>选择背景</h2>
+      <button class="close-btn" onclick="closeModal('bgModal')">&times;</button>
+    </div>
+    <div id="bgGrid" class="grid"></div>
+  </div>
+</div>
+
+<!-- 人物选择模态框 -->
+<div id="charModal" class="modal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h2>选择人物</h2>
+      <button class="close-btn" onclick="closeModal('charModal')">&times;</button>
+    </div>
+    <div id="charGrid" class="grid"></div>
+  </div>
+</div>
+
+<script>
+  /* =========================  状态  ========================= */
+let ws;
+let isGenerating = false;
+// [修改] 初始好感改为3，对应新的提示词规则
+let currentLove = 3;
+let currentEmotion = 'normal';
+let lastRaw = '';
+let pendingState = null;
+let backgroundList = []; 
+
+// 读取上次用户选择
+let currentBg   = localStorage.getItem('selectedBg')   || 'sea';
+let currentChar = localStorage.getItem('selectedChar') || 'alice';
+let currentCharName = currentChar.charAt(0).toUpperCase() + currentChar.slice(1);
+
+const emotions = {
+  normal: 'normal.png',
+  happy : 'happy.png',
+  angry : 'angry.png',
+  sad   : 'sad.png',
+  fear  : 'fear.png'
+};
+
+/* =========================  工具  ========================= */
+function setLove(n) {
+  // 范围控制在 0~10 (虽然提示词说0~5，但UI有10颗心，保持兼容防止报错)
+  currentLove = Math.max(0, Math.min(10, n));
+  document.querySelectorAll('.heart').forEach((h, i) =>
+    h.classList.toggle('empty', i >= currentLove)
+  );
+}
+function setEmotion(e) {
+  if (!emotions[e]) e = 'normal';
+  if (e === currentEmotion) return;
+  currentEmotion = e;
+  const img = document.getElementById('charImg');
+  img.style.opacity = 0;
+  requestAnimationFrame(() => {
+    img.src = `person/${currentChar}/${emotions[e]}`;
+    img.style.opacity = 1;
+  });
+}
+function streamTalk(txt) {
+  document.getElementById('talkText').innerHTML = txt;
+}
+
+/* =========================  模态框  ========================= */
+function openModal(id) { document.getElementById(id).classList.add('active'); }
+function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+
+/* 动态加载背景列表 */
+async function loadBackgrounds() {
+  const res  = await fetch('background/index.json');
+  const list = await res.json();
+  backgroundList = list.map(file => file.replace('.png', '')); 
+  const grid = document.getElementById('bgGrid');
+  grid.innerHTML = '';
+  list.forEach(file => {
+    const name = file.replace('.png', '');
+    const item = document.createElement('div');
+    item.className = 'grid-item';
+    item.innerHTML = `<img src="background/${file}" loading="lazy"><p>${name}</p>`;
+    item.onclick = () => selectBackground(name);
+    grid.appendChild(item);
+  });
+}
+
+/* 动态加载人物列表 */
+async function loadCharacters() {
+  const res  = await fetch('person/index.json');
+  const list = await res.json();
+  const grid = document.getElementById('charGrid');
+  grid.innerHTML = '';
+  list.forEach(folder => {
+    const item = document.createElement('div');
+    item.className = 'grid-item';
+    item.innerHTML = `<img src="person/${folder}/normal.png" loading="lazy"><p>${folder}</p>`;
+    item.onclick = () => selectCharacter(folder);
+    grid.appendChild(item);
+  });
+}
+
+function selectBackground(name) {
+  currentBg = name;
+  document.body.style.backgroundImage = `url(background/${name}.png)`;
+  localStorage.setItem('selectedBg', name);
+  closeModal('bgModal');
+  updateSystemPromptWithBackground(); 
+}
+
+function selectCharacter(folder) {
+  currentChar = folder;
+  currentCharName = folder.charAt(0).toUpperCase() + folder.slice(1);
+  document.getElementById('charName').textContent = currentCharName;
+  document.getElementById('charImg').src = `person/${folder}/normal.png`;
+  localStorage.setItem('selectedChar', folder);
+  closeModal('charModal');
+}
+
+/* 应用上次保存的设置 */
+function applySaved() {
+  document.body.style.backgroundImage = `url(background/${currentBg}.png)`;
+  document.getElementById('charName').textContent = currentCharName;
+  document.getElementById('charImg').src = `person/${currentChar}/normal.png`;
+}
+
+/* =========================  WebSocket  ========================= */
+function initWS() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  ws = new WebSocket(`${proto}//${location.host}/ws`);
+  ws.onopen  = async () =>  {
+    console.log('WS connected');
+    await loadBackgrounds();
+    updateSystemPromptWithBackground(); // 连接成功时触发
+  };
+  ws.onclose = () => setTimeout(initWS, 3000);
+  ws.onmessage = e => {
+    try {
+      const d = JSON.parse(e.data);
+      if (d.type === 'messages_update' || d.type === 'broadcast_messages') {
+        const msgs = d.data.messages;
+        if (msgs.length) {
+          const m = msgs[msgs.length - 1];
+          if (m.role === 'assistant') parseAndRender(m.content);
+        }
+      }
+    } catch {}
+  };
+}
+
+function parseAndRender(raw) {
+  if (raw === lastRaw) return;
+  lastRaw = raw;
+
+  const talkOpen  = raw.lastIndexOf('<talk>');
+  const talkClose = raw.lastIndexOf('</talk>');
+  if (talkOpen !== -1) {
+    const currentTalk = talkClose === -1 || talkClose < talkOpen
+                      ? raw.substring(talkOpen + 6)
+                      : raw.substring(talkOpen + 6, talkClose);
+    streamTalk(currentTalk);
+  }
+
+  const st = (raw.match(/<state>([\s\S]*?)<\/state>/) || [])[1]?.trim();
+  const lv = parseInt((raw.match(/<love>([\s\S]*?)<\/love>/) || [])[1]);
+  if (st || !isNaN(lv)) {
+    if (!pendingState) pendingState = {};
+    if (st) pendingState.emotion = st;
+    if (!isNaN(lv)) pendingState.love = lv;
+  }
+  if (raw.includes('</talk>') && pendingState) {
+    if (pendingState.emotion) setEmotion(pendingState.emotion);
+    if (pendingState.love != null) setLove(pendingState.love);
+    pendingState = null;
+  }
+}
+
+function send(msg) {
+  if (!ws || ws.readyState !== 1 || !msg.trim() || isGenerating) return;
+  isGenerating = true;
+  ws.send(JSON.stringify({ type: 'set_user_input', data: { text: msg } }));
+  ws.send(JSON.stringify({ type: 'trigger_send_message' }));
+  setTimeout(() => (isGenerating = false), 600);
+}
+
+function updateSystemPrompt(msg) {
+  if (!ws || ws.readyState !== 1 || !msg.trim() || isGenerating) return;
+  isGenerating = true;
+  ws.send(JSON.stringify({ type: 'set_system_prompt', data: { text: msg } }));
+  setTimeout(() => (isGenerating = false), 600);
+}
+
+/* ========== 动态生成包含背景信息的系统提示词 ========== */
+function updateSystemPromptWithBackground() {
+  // [修改] 聊天模式下，使用你提供的新提示词
+  // [注意] 我依然保留了背景切换的逻辑(<bg>)，以免该功能失效，但如果新提示词没有要求AI输出<bg>，该功能可能不会自动触发
+  let basePrompt = mode === 'chat' ? 
+    `你是一个Galgame角色AI。请根据玩家输入，以XML格式返回：<talk>角色回复（口语化、可爱、有情绪）</talk><silence><state>normal|happy|angry|sad|fear</state></silence><silence><love>0~5整数</love></silence>规则：1. 初始好感3，随玩家表现增减2. 表情与对话情绪一致3. 回复20~60字，自然亲切` : 
+    
+    // 选项模式 (Choice) 保持逻辑，但数值更新为匹配你的新规则 (好感0-5, 初始3)
+    `你是一个Galgame角色AI。请根据玩家输入生成回复和四个游戏选项，以XML格式返回：
+<talk>角色回复（口语化、可爱、有情绪）</talk>
+<silence><option>选项A</option></silence>
+<silence><option>选项B</option></silence>
+<silence><option>选项C</option></silence>
+<silence><option>选项d</option></silence>
+<silence><state>normal|happy|angry|sad|fear</state></silence>
+<silence><love>0~5整数</love></silence>
+<silence><bg>你要切换的背景图（可选，不切换时，不用生成）</bg></silence>
+规则：
+1. 初始好感3，随玩家表现增减
+2. 表情与对话情绪一致
+3. 回复20~60字，自然亲切`;
+
+  // 添加背景信息 (如果你在提示词中不加 <bg> 指令，这里加的内容AI可能只会当作环境参考，而不会主动切换)
+  let backgroundInfo = `\n\n当前场景背景: ${currentBg}`;
+  if (backgroundList.length > 0) {
+    backgroundInfo += `\n可选背景列表: ${backgroundList.join(', ')}`;
+  }
+  
+  // 组合完整的提示词
+  const fullPrompt = basePrompt + backgroundInfo;
+  updateSystemPrompt(fullPrompt);
+}
+
+/* =========================  输入绑定  ========================= */
+const ui = document.getElementById('userInput');
+ui.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { send(ui.value); ui.value = ''; }
+});
+document.getElementById('sendBtn').addEventListener('click', () => {
+  send(ui.value); ui.value = '';
+});
+
+/* 模态框按钮 */
+document.getElementById('bgBtn').addEventListener('click', () => {
+  loadBackgrounds(); openModal('bgModal');
+});
+document.getElementById('charBtn').addEventListener('click', () => {
+  loadCharacters(); openModal('charModal');
+});
+
+/* =========================  入口  ========================= */
+document.addEventListener('DOMContentLoaded', () => {
+  applySaved();
+  setLove(3); // [修改] 初始界面好感度设为3
+  setEmotion('normal');
+  initWS();
+  loadBackgrounds();
+});
+/* ==========  模式切换  ========== */
+let mode = 'chat';            // chat | choice
+const modeBtn = document.getElementById('modeBtn');
+const inputBox  = document.getElementById('inputBox');
+const choiceBox = document.getElementById('choiceBox');
+const choiceBtns = Array.from(document.querySelectorAll('.choice'));
+
+/* ==========  模式切换  ========== */
+modeBtn.onclick = () => {
+  mode = mode === 'chat' ? 'choice' : 'chat';
+  modeBtn.innerHTML = mode === 'chat'
+        ? '<i class="fas fa-exchange-alt"></i> 自动'
+        : '<i class="fas fa-comment-dots"></i> 手动';
+  inputBox.classList.toggle('hidden',  mode === 'choice');
+  choiceBox.classList.toggle('hidden', mode === 'chat');
+
+  /* 更新后端系统提示词 */
+  updateSystemPromptWithBackground();
+
+  //等待1秒
+  setTimeout(function() {
+    /* 🔥 切到选项模式时，自动让 AI 开局 */
+    if (mode === 'choice') {
+      send('请根据当前人设开始扮演并生成选项');
+    }
+  }, 1000);
+};
+/* 把选项当用户输入发出去 */
+choiceBtns.forEach((btn,idx)=>{
+  btn.onclick = () => send(btn.textContent);
+});
+
+/* ========== 去标签工具 ========== */
+function stripTag(str){
+  // 去掉 <option> 与 </option>
+  return str.replace(/<\/?option>/g, '');
+}
+
+/* ========== 选项真正流式累积（修正版） ========== */
+const optBuffers = ['','','',''];
+let optWriting = 0;
+
+function parseAndRender(raw){ // 保持不变，但为了代码完整性列出
+  if(raw === lastRaw) return;
+  lastRaw = raw;
+
+  /* 1. 对话部分 */
+  const talkOpen  = raw.lastIndexOf('<talk>');
+  const talkClose = raw.lastIndexOf('</talk>');
+  if(talkOpen !== -1){
+    const txt = (talkClose === -1 || talkClose < talkOpen)
+              ? raw.substring(talkOpen + 6)
+              : raw.substring(talkOpen + 6, talkClose);
+    streamTalk(txt);
+  }
+
+  /* 2. 选项流式 */
+  if(mode === 'choice'){
+    let idx = 0;
+    raw.replace(/<option>([\s\S]*?)<\/option>|(<option>)([\s\S]*)$/g, (m, closed, open, openFrag)=>{
+      const fragment = stripTag(closed || openFrag); 
+      const targetIdx = idx++;
+      if(targetIdx > 3) return;
+      optBuffers[targetIdx] = fragment;
+      choiceBtns[targetIdx].textContent = fragment;   
+      optWriting = targetIdx + 1;
+      return '';
+    });
+  }
+
+  /* 3. 背景切换 */
+  const bgMatch = raw.match(/<bg>([\s\S]*?)<\/bg>/);
+  if (bgMatch && bgMatch[1]) {
+    const newBg = bgMatch[1].trim();
+    if (backgroundList.includes(newBg)) {
+      selectBackground(newBg); 
+    }
+  }
+
+  /* 4. 状态/好感 */
+  const st = (raw.match(/<state>([\s\S]*?)<\/state>/) || [])[1]?.trim();
+  const lv = parseInt((raw.match(/<love>([\s\S]*?)<\/love>/) || [])[1]);
+  if(st || !isNaN(lv)){
+    if(!pendingState) pendingState = {};
+    if(st) pendingState.emotion = st;
+    if(!isNaN(lv)) pendingState.love = lv;
+  }
+  if(raw.includes('</talk>') && pendingState){
+    if(pendingState.emotion) setEmotion(pendingState.emotion);
+    if(pendingState.love != null) setLove(pendingState.love);
+    pendingState = null;
+  }
+}
+
+/* ========== 动态高度避让 ========== */
+function updateInputHeight(){
+  const box = (mode === 'chat') ? document.getElementById('inputBox')
+                                : document.getElementById('choiceBox');
+  const h = box.offsetHeight;
+  document.documentElement.style.setProperty('--input-height', h + 'px');
+}
+/* 重要节点触发 */
+window.addEventListener('resize', updateInputHeight);
+modeBtn.addEventListener('click', () => setTimeout(updateInputHeight, 50)); 
+const origParse = parseAndRender;
+parseAndRender = function(raw){
+  origParse(raw);
+  if(mode === 'choice' && raw.includes('<option>')) updateInputHeight();
+};
+/* 页面初始 */
+requestAnimationFrame(updateInputHeight);
+</script>
+
+<style>
+#charImg{ transition: opacity .35s ease; }
+</style>
+</body>
+</html>
